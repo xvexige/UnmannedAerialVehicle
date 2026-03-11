@@ -1,0 +1,107 @@
+version: '3.9'
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: drone_mysql
+    environment:
+      MYSQL_DATABASE: drone_saas
+      MYSQL_ROOT_PASSWORD: dev_password
+      MYSQL_CHARACTER_SET_SERVER: utf8mb4
+      MYSQL_COLLATION_SERVER: utf8mb4_unicode_ci
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./MD/database_init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: drone_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  minio:
+    image: minio/minio
+    container_name: drone_minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  drone-api:
+    build:
+      context: ./UnmannedAerialVehicle-admin
+      dockerfile: Dockerfile
+    container_name: drone_api
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./UnmannedAerialVehicle-admin/.env
+    environment:
+      DATABASE_URL: mysql+aiomysql://root:dev_password@mysql:3306/drone_saas
+      REDIS_URL: redis://redis:6379/0
+      MINIO_ENDPOINT: minio:9000
+      DEBUG: "true"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./UnmannedAerialVehicle-admin:/app
+    command: uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+    restart: unless-stopped
+
+  frontend:
+    image: node:20-alpine
+    container_name: drone_frontend
+    working_dir: /app
+    volumes:
+      - ./UnmannedAerialVehicle-web:/app
+    command: sh -c "npm install && npm start"
+    ports:
+      - "4200:4200"
+    environment:
+      - NODE_OPTIONS=--max-old-space-size=4096
+    depends_on:
+      - drone-api
+
+  nginx:
+    image: nginx:1.25-alpine
+    container_name: drone_nginx
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - drone-api
+      - frontend
+    restart: unless-stopped
+
+volumes:
+  mysql_data:
+  redis_data:
+  minio_data:

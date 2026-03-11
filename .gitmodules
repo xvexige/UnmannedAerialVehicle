@@ -1,0 +1,6 @@
+[submodule "UnmannedAerialVehicle-admin"]
+	path = UnmannedAerialVehicle-admin
+	url = D:/damo/UnmannedAerialVehicle/UnmannedAerialVehicle-admin
+[submodule "UnmannedAerialVehicle-web"]
+	path = UnmannedAerialVehicle-web
+	url = D:\\damo\\UnmannedAerialVehicle\\UnmannedAerialVehicle-web
